@@ -2143,6 +2143,27 @@ function renderTraj(){
 // ================================================================
 function fnt(sz, mono=true) { return `${sz}px ${mono?'"Orbitron", monospace':'Georgia, serif'}`; }
 
+// ---- Instrument cluster geometry — 2x2 grid anchored top-left ----
+// Single source of truth. Anything else drawn in the top-left corner anchors off
+// CLUSTER_R / CLUSTER_B so the gauges are never painted over. They were: the objectives
+// list anchored at x=22 from y=4 and buried the GRAV and SPD/HDG compasses entirely.
+const CR=36, PAD=14, HGAP=8, VGAP=28;   // VGAP accounts for the label rows below each gauge
+const CELL_W=CR*2+HGAP;
+const CELL_H=CR*2+VGAP;
+// Row/col centers
+const CX0=PAD+CR, CY0=PAD+CR;
+const CX1=PAD+CR+CELL_W;
+const CY1=PAD+CR+CELL_H;
+// Outer bounds of the cluster, including value labels and the laser-cooldown bar
+const CLUSTER_R=CX1+CR;
+const CLUSTER_B=CY1+CR+34;
+
+// ---- Objectives list layout ----
+const OBJ_GAP=16;        // clearance between the cluster and the objectives list
+const OBJ_ROW_H=38;      // row pitch
+const OBJ_RESERVE_R=180; // top-right WAVE/SCORE block
+const OBJ_MIN_W=470;     // widest objective label at 30px; below this the list moves down
+
 // Compass needle: circle with arrowhead pointing in angleRad (0=up, CW positive)
 function drawCompass(cx, cy, r, angleRad, color, active){
   ctx.fillStyle='rgba(3,7,16,0.92)';
@@ -2188,7 +2209,10 @@ function renderHUD(){
   const fp=sh.fuel/CONFIG.fuelMax;
   const blinkFast=Math.floor(now_ms/165)%2===0;
   const isCritical=fp<0.03, isAlarm=fp<0.01;
-  const fx=22; // objectives left anchor
+  // Objectives anchor. The cluster owns the top-left box, so the list sits to its
+  // right where there is room and drops below it on a narrow canvas.
+  const objRight = (cw-OBJ_RESERVE_R) - (CLUSTER_R+OBJ_GAP) >= OBJ_MIN_W;
+  const fx = objRight ? CLUSTER_R+OBJ_GAP : PAD+8;
 
   // Fuel bonus popups — large floating text at ship position
   ctx.textAlign='center';
@@ -2260,7 +2284,8 @@ function renderHUD(){
 
   // ---- Objectives ----
   ctx.font=fnt(30);
-  const oy=26;
+  const oy = objRight ? 26 : CLUSTER_B+26;
+  const objBottom = oy + Math.max(0,S.objectives.length-1)*OBJ_ROW_H;
   for(let i=0;i<S.objectives.length;i++){
     const obj=S.objectives[i];
     ctx.fillStyle=obj.complete?C_GOOD:obj.color;
@@ -2270,7 +2295,7 @@ function renderHUD(){
       if(obj.type==='orbit'&&obj.timer>0)      lbl+=`  [${obj.timer.toFixed(1)}s]`;
       if(obj.type==='slingshot')               lbl+=`  [${obj.completed.size}/${obj.targets.length}]`;
     }
-    ctx.fillText(lbl,fx,oy+i*38);
+    ctx.fillText(lbl,fx,oy+i*OBJ_ROW_H);
 
     if(!obj.complete){
       let tx=null,ty=null;
@@ -2289,7 +2314,7 @@ function renderHUD(){
   // ---- Cheat mode ----
   if(S.cheat){
     ctx.fillStyle=C_WARN;ctx.font='bold '+fnt(30);
-    ctx.textAlign='center';ctx.fillText('⚠  CHEAT MODE  —  trajectory · SOI · grav/accel vectors',cw/2,28);ctx.textAlign='left';
+    ctx.textAlign='center';ctx.fillText('⚠  CHEAT MODE  —  trajectory · SOI · grav/accel vectors',cw/2,objBottom+34);ctx.textAlign='left';
   }
 
   // Wave + live score — top right block
@@ -2358,14 +2383,7 @@ function renderBottomPanel(){
   const blinkFast=Math.floor(now_ms/165)%2===0;
   const isCritical=fp<0.03, isAlarm=fp<0.01;
 
-  // ---- Layout: 2x2 grid top-left ----
-  const CR=36, PAD=14, HGAP=8, VGAP=28; // VGAP accounts for label rows below each gauge
-  const CELL_W=CR*2+HGAP;
-  const CELL_H=CR*2+VGAP;
-  // Row/col centers
-  const CX0=PAD+CR, CY0=PAD+CR;
-  const CX1=PAD+CR+CELL_W;
-  const CY1=PAD+CR+CELL_H;
+  // ---- Layout: 2x2 grid top-left — geometry hoisted to module scope (see CR/CX0/CLUSTER_R) ----
 
   // ---- Local helpers ----
 
